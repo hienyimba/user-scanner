@@ -39,6 +39,8 @@ final class ProxyPoolIntegrationTest extends TestCase
     public function test_structured_proxy_pool_populates_sanitized_default_proxy_list(): void
     {
         $this->assertSame([
+            'disp.oxylabs.io:8030',
+            'disp.oxylabs.io:8029',
             'disp.oxylabs.io:8028',
             'disp.oxylabs.io:8027',
             'disp.oxylabs.io:8026',
@@ -76,6 +78,8 @@ final class ProxyPoolIntegrationTest extends TestCase
             'disp.oxylabs.io:8054',
             'disp.oxylabs.io:8053',
             'disp.oxylabs.io:8052',
+            'disp.oxylabs.io:8051',
+            'disp.oxylabs.io:8050',
             'disp.oxylabs.io:8049',
             'disp.oxylabs.io:8048',
             'disp.oxylabs.io:8047',
@@ -85,10 +89,16 @@ final class ProxyPoolIntegrationTest extends TestCase
             'disp.oxylabs.io:8043',
             'disp.oxylabs.io:8042',
             'disp.oxylabs.io:8041',
+            'disp.oxylabs.io:8040',
+            'disp.oxylabs.io:8039',
             'disp.oxylabs.io:8038',
             'disp.oxylabs.io:8037',
+            'disp.oxylabs.io:8036',
             'disp.oxylabs.io:8035',
+            'disp.oxylabs.io:8034',
+            'disp.oxylabs.io:8033',
             'disp.oxylabs.io:8032',
+            'disp.oxylabs.io:8031',
         ], config('scanner.proxy_list'));
     }
 
@@ -102,7 +112,7 @@ final class ProxyPoolIntegrationTest extends TestCase
             ),
         ));
 
-        $this->assertSame([8020, 8019], $fallbackPorts);
+        $this->assertSame([8016, 8015], $fallbackPorts);
         foreach (config('scanner.proxies.pool') as $proxy) {
             if ($proxy['tier'] === 'fallback') {
                 $this->assertSame('GB', $proxy['country_code']);

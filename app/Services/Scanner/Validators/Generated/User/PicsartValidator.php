@@ -7,10 +7,10 @@ namespace App\Services\Scanner\Validators\Generated\User;
 // parity-source: C:/Users/hieny/GitHub/user-scanner/user-scanner-py-june-release/user_scanner/user_scan/social/picsart.py
 // parity-class: manual-june
 
-use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
+use App\Services\Scanner\Validators\Generated\PublicProfileApiValidator;
 use Illuminate\Http\Client\Response;
 
-final class PicsartValidator extends BaseGeneratedValidator
+final class PicsartValidator extends PublicProfileApiValidator
 {
     public function key(): string
     {
@@ -42,24 +42,6 @@ final class PicsartValidator extends BaseGeneratedValidator
         return 'https://api.picsart.com/users/show/'.rawurlencode($target).'.json';
     }
 
-    protected function followRedirects(): bool
-    {
-        return true;
-    }
-
-    protected function timeoutSeconds(): int
-    {
-        return 10;
-    }
-
-    protected function requestHeaders(): array
-    {
-        return [
-            'Accept' => 'application/json',
-            'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        ];
-    }
-
     protected function parseConnectorResponse(Response $response, string $target): array
     {
         $status = $response->status();
@@ -68,11 +50,7 @@ final class PicsartValidator extends BaseGeneratedValidator
             return $blocked;
         }
 
-        if ($status === 404) {
-            return ['Available', ''];
-        }
-
-        if ($status !== 200) {
+        if (! in_array($status, [200, 404], true)) {
             return ['Error', 'HTTP '.$status];
         }
 
@@ -89,7 +67,7 @@ final class PicsartValidator extends BaseGeneratedValidator
 
         $username = trim((string) ($data['username'] ?? ''));
         $id = $this->normalizeInteger($data['id'] ?? null);
-        if ($apiStatus === 'success' && $id !== null && $username !== '' && strcasecmp($username, $target) === 0) {
+        if ($status === 200 && $apiStatus === 'success' && $id !== null && $username !== '' && strcasecmp($username, $target) === 0) {
             return ['Taken', ''];
         }
 

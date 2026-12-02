@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Scanner\Validators\Generated\User;
 
-use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
+use App\Services\Scanner\Validators\Generated\PublicProfileApiValidator;
 use Illuminate\Http\Client\Response;
 
-final class ChessComValidator extends BaseGeneratedValidator
+final class ChessComValidator extends PublicProfileApiValidator
 {
     public function key(): string
     {
@@ -36,28 +36,23 @@ final class ChessComValidator extends BaseGeneratedValidator
 
     protected function requestUrl(string $target): string
     {
-        return "https://api.chess.com/pub/player/{$target}";
-    }
-
-    protected function requestHeaders(): array
-    {
-        return [
-            'Accept' => 'application/json',
-        ];
+        return 'https://api.chess.com/pub/player/'.rawurlencode($target);
     }
 
     /** @return array{0:string,1:string} */
     protected function parseConnectorResponse(Response $response, string $target): array
     {
-        if ($response->status() === 200) {
+        $username = $response->json('username');
+        if ($response->ok() && is_string($username) && $username !== '' && strcasecmp($username, $target) === 0) {
             return ['Taken', ''];
         }
 
-        if ($response->status() === 404) {
+        $message = $response->json('message');
+        if ($response->notFound() && is_string($message) && strcasecmp($message, 'User "'.$target.'" not found.') === 0) {
             return ['Available', ''];
         }
 
-        return ['Error', 'Unexpected status code: ' . $response->status()];
+        return ['Error', 'Chess.com returned no matching player evidence (HTTP '.$response->status().')'];
     }
 
     /**

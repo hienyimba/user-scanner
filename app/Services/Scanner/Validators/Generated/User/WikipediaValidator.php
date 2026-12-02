@@ -7,11 +7,10 @@ namespace App\Services\Scanner\Validators\Generated\User;
 // parity-source: C:/Users/hieny/GitHub/user-scanner/user-scanner-py-june-release/user_scanner/user_scan/community/wikipedia.py
 // parity-class: manual-june
 
-use App\DTO\ScanResult;
-use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
+use App\Services\Scanner\Validators\Generated\PublicProfileApiValidator;
 use Illuminate\Http\Client\Response;
 
-final class WikipediaValidator extends BaseGeneratedValidator
+final class WikipediaValidator extends PublicProfileApiValidator
 {
     public function key(): string
     {
@@ -40,38 +39,35 @@ final class WikipediaValidator extends BaseGeneratedValidator
 
     protected function requestUrl(string $target): string
     {
-        return "https://en.wikipedia.org/w/api.php?action=query&format=json&list=users&ususers={$target}&usprop=editcount|registration|gender&formatversion=2";
+        return 'https://en.wikipedia.org/w/api.php';
     }
 
-    protected function followRedirects(): bool
+    protected function requestQuery(string $target): array
     {
-        return true;
-    }
+        if (str_contains($target, '|') || str_contains($target, "\x1f")) {
+            throw new \InvalidArgumentException('Wikipedia requires a single username');
+        }
 
-    protected function timeoutSeconds(): int
-    {
-        return 10;
+        return ['action' => 'query', 'format' => 'json', 'formatversion' => '2', 'list' => 'users',
+            'ususers' => $target, 'usprop' => 'editcount|registration|gender'];
     }
 
     protected function parseConnectorResponse(Response $response, string $target): array
-{
-    if ($response->status() !== 200) {
-        return ['Error', 'Unexpected status: ' . $response->status()];
-    }
+    {
+        $users = $response->json('query.users');
+        $user = is_array($users) && count($users) === 1 ? ($users[0] ?? null) : null;
+        $name = is_array($user) ? ($user['name'] ?? null) : null;
+        $normalize = static fn (string $value): string => \Illuminate\Support\Str::ucfirst(str_replace('_', ' ', trim($value)));
+        if (! $response->ok() || ! is_string($name) || $name === '' || isset($user['invalid']) || $normalize($name) !== $normalize($target)) {
+            return ['Error', 'Wikipedia returned no matching user evidence (HTTP '.$response->status().')'];
+        }
+        if (($user['missing'] ?? false) === true) {
+            return ['Available', ''];
+        }
 
-    $data = $response->json();
-    $users = data_get($data, 'query.users', []);
-    if (!is_array($users) || $users === []) {
-        return ['Error', 'Invalid API response format'];
+        return is_int($user['userid'] ?? null) && $user['userid'] > 0
+            ? ['Taken', ''] : ['Error', 'Wikipedia user response has no valid ID'];
     }
-
-    $userData = $users[0] ?? [];
-    if (is_array($userData) && array_key_exists('missing', $userData)) {
-        return ['Available', ''];
-    }
-
-    return ['Taken', ''];
-}
 
     /**
      * @return array<string, mixed>

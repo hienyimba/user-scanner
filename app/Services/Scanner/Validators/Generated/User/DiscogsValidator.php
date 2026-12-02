@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Scanner\Validators\Generated\User;
 
-use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
+use App\Services\Scanner\Validators\Generated\PublicProfileApiValidator;
 use Illuminate\Http\Client\Response;
 
-final class DiscogsValidator extends BaseGeneratedValidator
+final class DiscogsValidator extends PublicProfileApiValidator
 {
     public function key(): string
     {
@@ -34,87 +34,38 @@ final class DiscogsValidator extends BaseGeneratedValidator
         return 'https://www.discogs.com/user/{user}';
     }
 
-    protected function requestMethod(): string
-    {
-        return 'GET';
-    }
-
     protected function requestUrl(string $target): string
     {
-        return "https://api.discogs.com/users/{$target}";
-    }
-
-    protected function followRedirects(): bool
-    {
-        return true;
-    }
-
-    protected function timeoutSeconds(): int
-    {
-        return 10;
+        return 'https://api.discogs.com/users/'.rawurlencode($target);
     }
 
     protected function requestHeaders(): array
     {
-        return [
-            // No connector-specific headers inferred.
-        ];
+        $token = trim((string) config('services.discogs.token'));
+
+        return $token === '' ? [] : ['Authorization' => 'Discogs token='.$token];
     }
 
-    /** @return array{0:string,1:string} */
+    protected function detectBlockedOrChallenged(Response $response): ?array
+    {
+        if ($response->unauthorized()) {
+            return ['Error', 'Discogs API authentication required; check DISCOGS_TOKEN (HTTP 401)'];
+        }
+
+        return parent::detectBlockedOrChallenged($response);
+    }
+
     protected function parseConnectorResponse(Response $response, string $target): array
     {
-        $status = $response->status();
-        $body = strtolower($response->body());
-
-        if ($blocked = $this->detectBlockedOrChallenged($response)) {
-            return $blocked;
+        $username = $response->json('username');
+        if ($response->ok() && is_string($username) && $username !== '' && strcasecmp($username, $target) === 0) {
+            return ['Taken', ''];
+        }
+        if ($response->notFound() && $response->json('message') === 'User does not exist or may have been deleted.') {
+            return ['Available', ''];
         }
 
-        $availableStatuses = [404];
-        $takenStatuses = [200];
-        $availableIndicators = ['\\"message\\": \\"user does not exist or may have been deleted.\\'];
-        $takenIndicators = ['\\"id\\":'];
-
-        if ($this->mode() === 'username') {
-            if (in_array($status, $availableStatuses, true)) {
-                return ['Available', ''];
-            }
-            if (in_array($status, $takenStatuses, true)) {
-                return ['Taken', ''];
-            }
-            foreach ($takenIndicators as $needle) {
-                if ($needle !== '' && str_contains($body, $needle)) {
-                    return ['Taken', ''];
-                }
-            }
-            foreach ($availableIndicators as $needle) {
-                if ($needle !== '' && str_contains($body, $needle)) {
-                    return ['Available', ''];
-                }
-            }
-
-            return ['Error', $this->key() . ': indeterminate username response (HTTP ' . $status . ')'];
-        }
-
-        if (in_array($status, $takenStatuses, true)) {
-            return ['Registered', ''];
-        }
-        if (in_array($status, $availableStatuses, true)) {
-            return ['Not Registered', ''];
-        }
-        foreach ($takenIndicators as $needle) {
-            if ($needle !== '' && str_contains($body, $needle)) {
-                return ['Registered', ''];
-            }
-        }
-        foreach ($availableIndicators as $needle) {
-            if ($needle !== '' && str_contains($body, $needle)) {
-                return ['Not Registered', ''];
-            }
-        }
-
-        return ['Error', $this->key() . ': indeterminate email response (HTTP ' . $status . ')'];
+        return ['Error', 'Discogs returned no matching user evidence (HTTP '.$response->status().')'];
     }
 
     /**

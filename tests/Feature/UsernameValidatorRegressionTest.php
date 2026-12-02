@@ -4189,6 +4189,7 @@ final class UsernameValidatorRegressionTest extends TestCase
         Http::fake([
             '*' => Http::response([
                 'id' => 777,
+                'username' => 'kaifcodec',
                 'name' => 'Kaif Codec',
                 'location' => 'Lagos, Nigeria',
                 'profile' => 'Digging for rare records.',

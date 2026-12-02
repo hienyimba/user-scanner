@@ -225,7 +225,7 @@ return [
                     'query' => [
                     'users' => [
                     [
-                    'userid' => 1,
+                    'name' => 'Alice', 'userid' => 1,
                 ],
                 ],
                 ],
@@ -244,7 +244,7 @@ return [
                     'query' => [
                     'users' => [
                     [
-                    'missing' => '',
+                    'name' => 'Alice', 'missing' => true,
                 ],
                 ],
                 ],

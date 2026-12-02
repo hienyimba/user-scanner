@@ -6350,7 +6350,7 @@ return [
             'request' => [
                 'method' => 'GET',
                 'url' => 'https://forum.aim-linux.advantech.com/u/{target}.json',
-                'headers' => ['Accept' => 'application/json'],
+                'headers' => ['Accept' => 'application/json', 'User-Agent' => \App\Services\Scanner\Validators\Generated\PublicProfileApiValidator::USER_AGENT],
                 'query' => [],
                 'body' => [],
                 'body_mode' => 'form',
