@@ -1,0 +1,15 @@
+[Unit]
+Description=User Scanner Oxylabs gateway preference
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/user-scanner
+ExecStart=/usr/bin/php /var/www/user-scanner/artisan scanner:gateway-trial --continuous
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

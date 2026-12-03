@@ -17,7 +17,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('scanner:gateway-trial', function (): int {
+Artisan::command('scanner:gateway-trial {--continuous : Keep checking gateways until stopped}', function (): int {
     // The OS releases this lock even if the trial process is killed.
     $lock = fopen(storage_path('framework/cache/scanner-gateway-trial.lock'), 'c');
     if (! flock($lock, LOCK_EX | LOCK_NB)) {
@@ -26,8 +26,10 @@ Artisan::command('scanner:gateway-trial', function (): int {
 
         return Command::FAILURE;
     }
-    $deadline = now()->addHours(6)->timestamp;
-    $this->info('Gateway trial ends at '.gmdate('Y-m-d H:i:s \U\T\C', $deadline).'.');
+    $continuous = $this->option('continuous');
+    $deadline = $continuous ? PHP_INT_MAX : now()->addHours(6)->timestamp;
+    $this->info($continuous ? 'Gateway preference is active until stopped.'
+        : 'Gateway trial ends at '.gmdate('Y-m-d H:i:s \U\T\C', $deadline).'.');
     $usingTrial = null;
     try {
         while (now()->timestamp < $deadline) {
@@ -55,7 +57,7 @@ Artisan::command('scanner:gateway-trial', function (): int {
     $this->info('Trial ended. Workers use normal DNS.');
 
     return Command::SUCCESS;
-})->purpose('Use currently advertised, reachable Oxylabs trial gateways for up to six hours on this host');
+})->purpose('Prefer currently advertised, reachable Oxylabs gateways on this host');
 
 Artisan::command('scanner:ffi-preflight', function (\App\Services\Scanner\PhpFfiTransport $transport): int {
     // No external request, targets, configuration values or credentials printed.

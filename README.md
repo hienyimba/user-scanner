@@ -102,7 +102,7 @@ evidence, malformed responses and ambiguous results; they do not treat every HTT
 200 or password-policy rejection as an account verdict. Historical local reports
 can include ignored suites from retired implementations and have different counts.
 
-## Temporary Oxylabs gateway trial
+## Oxylabs gateway preference
 
 From the application directory, run `php artisan scanner:gateway-trial` as the scanner worker user.
 The command runs in the foreground for up to six hours. For the configured HTTP proxy
@@ -111,7 +111,19 @@ the address is in DNS and accepts a TCP connection on port 8030. The assigned pr
 lease, cooldowns and retry policy are preserved. Stop the command to return to normal DNS.
 Workers expire the last address list within 30 seconds, the remaining DNS TTL, or the
 trial deadline, whichever comes first. If neither candidate qualifies, workers use normal
-DNS and the command checks again five seconds later within the original six-hour window.
+DNS and the command checks again five seconds later.
+
+For continuous operation on the production host, install the systemd service from the application directory.
+
+```sh
+sudo install -m 0644 deploy/systemd/user-scanner-gateway.service /etc/systemd/system/user-scanner-gateway.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now user-scanner-gateway.service
+```
+
+The service runs the same checks with `--continuous`, starts at boot, and restarts after a process failure.
+To return to normal DNS, run `sudo systemctl disable --now user-scanner-gateway.service`.
+The last gateway selection expires within 30 seconds.
 
 Timeout results include `metadata.gateway_timeout` and, for pooled attempts,
 `metadata.attempts[].gateway_timeout`. The record distinguishes an observed peer from
