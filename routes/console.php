@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\OpsMetricsService;
+use App\Services\Scanner\OxylabsGatewayTrial;
 use App\Services\ScanRunResultPruner;
 use App\Services\Scanner\MetadataAuditService;
 use App\Services\Scanner\MetadataBaselineValidationService;
@@ -8,12 +9,53 @@ use App\Services\Scanner\MetadataCapabilityService;
 use App\Services\Scanner\MetadataRevalidationService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Console\Command\Command;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('scanner:gateway-trial', function (): int {
+    // The OS releases this lock even if the trial process is killed.
+    $lock = fopen(storage_path('framework/cache/scanner-gateway-trial.lock'), 'c');
+    if (! flock($lock, LOCK_EX | LOCK_NB)) {
+        fclose($lock);
+        $this->error('A gateway trial is already running on this host.');
+
+        return Command::FAILURE;
+    }
+    $deadline = now()->addHours(6)->timestamp;
+    $this->info('Gateway trial ends at '.gmdate('Y-m-d H:i:s \U\T\C', $deadline).'.');
+    $usingTrial = null;
+    try {
+        while (now()->timestamp < $deadline) {
+            $records = @dns_get_record(OxylabsGatewayTrial::HOST, DNS_A) ?: [];
+            $ttl = OxylabsGatewayTrial::refresh($records, static function (string $ip): bool {
+                $socket = @stream_socket_client("tcp://{$ip}:8030", timeout: 1);
+                if (! $socket) {
+                    return false;
+                }
+                fclose($socket);
+
+                return true;
+            }, $deadline);
+            if ($usingTrial !== ($ttl > 0)) {
+                $usingTrial = $ttl > 0;
+                $this->info($usingTrial ? 'Verified gateways are in use.' : 'No verified gateway available. Using normal DNS.');
+            }
+            $delay = $ttl > 0 ? max(1, intdiv($ttl, 2)) : 5;
+            sleep(max(0, min($delay, $deadline - now()->timestamp)));
+        }
+    } finally {
+        Cache::store('file')->forget(OxylabsGatewayTrial::CACHE_KEY);
+        fclose($lock);
+    }
+    $this->info('Trial ended. Workers use normal DNS.');
+
+    return Command::SUCCESS;
+})->purpose('Use currently advertised, reachable Oxylabs trial gateways for up to six hours on this host');
 
 Artisan::command('scanner:ffi-preflight', function (\App\Services\Scanner\PhpFfiTransport $transport): int {
     // No external request, targets, configuration values or credentials printed.

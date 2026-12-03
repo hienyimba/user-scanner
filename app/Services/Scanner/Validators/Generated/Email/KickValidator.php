@@ -7,8 +7,11 @@ namespace App\Services\Scanner\Validators\Generated\Email;
 // parity-class: manual-june
 
 use App\DTO\ScanResult;
+use App\Services\Scanner\GatewayTimeout;
+use App\Services\Scanner\OxylabsGatewayTrial;
 use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Context;
 use Symfony\Component\Process\Process;
 
 final class KickValidator extends BaseGeneratedValidator
@@ -83,15 +86,16 @@ final class KickValidator extends BaseGeneratedValidator
     public function check(string $target, array $options = []): ScanResult
     {
         if (!empty($options['proxy'])) {
+            $proxy = (string) $options['proxy'];
             try {
-                [$status, $body] = $this->performCurlBinaryRequest($target, (string) $options['proxy']);
+                [$status, $body] = $this->performCurlBinaryRequest($target, $proxy);
                 [$resultStatus, $reason] = $this->parseResponsePayload($status, $body, json_decode($body, true));
 
                 return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), $resultStatus, $reason, mode: $this->mode(), key: $this->key());
             } catch (\Throwable $e) {
                 if (function_exists('curl_init')) {
                     try {
-                        [$status, $body] = $this->performPhpCurlRequest($target, (string) $options['proxy']);
+                        [$status, $body] = $this->performPhpCurlRequest($target, $proxy);
                         [$resultStatus, $reason] = $this->parseResponsePayload($status, $body, json_decode($body, true));
 
                         return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), $resultStatus, $reason, mode: $this->mode(), key: $this->key());
@@ -161,6 +165,7 @@ final class KickValidator extends BaseGeneratedValidator
                 throw new \RuntimeException('Failed to write temporary payload file');
             }
 
+            $proxy = OxylabsGatewayTrial::wireProxy($proxy);
             $command = [
                 $curlBinary,
                 '-sS',
@@ -188,6 +193,7 @@ final class KickValidator extends BaseGeneratedValidator
             $process->run();
 
             if (!$process->isSuccessful()) {
+                Context::getHidden(GatewayTimeout::class)?->record($proxy, $process->getExitCode(), []);
                 throw new \RuntimeException(trim($process->getErrorOutput()) !== '' ? trim($process->getErrorOutput()) : 'curl binary transport failed');
             }
 
@@ -212,6 +218,9 @@ final class KickValidator extends BaseGeneratedValidator
      */
     private function performPhpCurlRequest(string $target, string $proxy): array
     {
+        $proxy = OxylabsGatewayTrial::wireProxy($proxy);
+        $observation = Context::getHidden(GatewayTimeout::class);
+        $observation?->record($proxy, null, []);
         $payload = json_encode(['email' => $target], JSON_THROW_ON_ERROR);
         $headers = [];
         foreach ($this->requestHeadersForTarget($target) as $name => $value) {
@@ -245,6 +254,7 @@ final class KickValidator extends BaseGeneratedValidator
 
             $response = curl_exec($curl);
             if ($response === false) {
+                $observation?->record($proxy, curl_errno($curl), curl_getinfo($curl));
                 throw new \RuntimeException(curl_error($curl));
             }
 

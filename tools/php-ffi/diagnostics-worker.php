@@ -5,6 +5,9 @@ declare(strict_types=1);
 use App\Services\Scanner\NativeTransportException;
 use App\Services\Scanner\PhpFfiTransport;
 use GuzzleHttp\Cookie\CookieJar;
+use Raza\PHPImpersonate\Exception\RequestException;
+use Raza\PHPImpersonate\PHPImpersonate;
+use Raza\PHPImpersonate\Request;
 
 require __DIR__.'/bootstrap-acceptance.php';
 config(['scanner.php_ffi.enabled' => true, 'scanner.browser_transport.allow_loopback' => true]);
@@ -55,5 +58,16 @@ foreach ([
     }
     $check($name.'_recovery', $native->send(['url' => 'http://127.0.0.1:'.$port.'/ok',
         'method' => 'GET', 'timeout' => 3], new CookieJar)->body() === 'ok');
+}
+$client = new PHPImpersonate(browser: 'chrome131', timeout: 1, engine: PHPImpersonate::ENGINE_FFI,
+    curlOptions: ['proxy' => 'http://127.0.0.1:'.$port, 'noproxy' => '']);
+try {
+    $client->send(new Request('GET', 'http://synthetic-target.invalid/slow'));
+    $check('proxy_timeout', false);
+} catch (RequestException $error) {
+    $stats = $error->diagnostics['timeout_stats'] ?? [];
+    $check('proxy_timeout', $error->getCode() === 28);
+    $check('proxy_timeout_peer', ($stats['primary_ip'] ?? null) === '127.0.0.1');
+    $check('proxy_timeout_before_response', ($stats['pretransfer_time'] ?? 0) > 0 && ($stats['starttransfer_time'] ?? null) === 0.0);
 }
 echo json_encode(['all_passed' => ! in_array(false, $checks, true), 'checks' => $checks, 'measurements' => $measurements], JSON_THROW_ON_ERROR);

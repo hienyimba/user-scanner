@@ -8,6 +8,7 @@ use GuzzleHttp\Cookie\CookieJar;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Context;
 use Raza\PHPImpersonate\Exception\RequestException;
 use Raza\PHPImpersonate\Ffi\CurlImpersonate;
 use Raza\PHPImpersonate\Ffi\LibResolver;
@@ -37,7 +38,7 @@ class PhpFfiTransport
         if (! class_exists(PHPImpersonate::class) || ! CurlOptions::isAllowed('connect-timeout')
             || ! CurlOptions::emptyIsMeaningful('noproxy')
             || ! defined(CurlImpersonate::class.'::SCANNER_DIAGNOSTICS_VERSION')
-            || CurlImpersonate::SCANNER_DIAGNOSTICS_VERSION !== 1) {
+            || CurlImpersonate::SCANNER_DIAGNOSTICS_VERSION !== 2) {
             return false;
         }
         if (self::$verifiedLibrary === null) {
@@ -80,7 +81,10 @@ class PhpFfiTransport
         } else {
             $body = null;
         }
-        $options = ['proxy' => $spec['proxy'] ?? '', 'noproxy' => '', 'max-redirs' => 0,
+        $proxy = OxylabsGatewayTrial::wireProxy($spec['proxy'] ?? '');
+        $observation = Context::getHidden(GatewayTimeout::class);
+        $observation?->record($proxy, null, []);
+        $options = ['proxy' => $proxy, 'noproxy' => '', 'max-redirs' => 0,
             'connect-timeout' => max(1, (int) ceil($spec['connect_timeout'] ?? 10)),
             'max-filesize' => max(1024, (int) config('scanner.browser_transport.max_body_bytes', 8388608))];
         $ca = trim((string) config('scanner.php_ffi.ca_bundle', ''));
@@ -102,6 +106,7 @@ class PhpFfiTransport
         try {
             $response = $client->send(new Request($spec['method'], $spec['url'], $headers, $body));
         } catch (RequestException $error) {
+            $observation?->record($proxy, $error->getCode(), $error->diagnostics['timeout_stats'] ?? []);
             throw new NativeTransportException(
                 ScannerDiagnostics::redact($error->getMessage(), (array) ($spec['redact_values'] ?? [])),
                 $error->diagnostics + ['curl_code' => (int) $error->getCode(),

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\Scanner\GatewayTimeout;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
         Http::globalOptions([
             'connect_timeout' => max(1, (float) config('scanner.http.connect_timeout_seconds', 10)),
         ]);
+        Http::globalMiddleware(GatewayTimeout::middleware(...));
 
         LogViewer::auth(function (Request $request): bool {
             $routePath = trim((string) config('log-viewer.route_path', ''), '/');

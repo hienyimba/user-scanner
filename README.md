@@ -102,6 +102,21 @@ evidence, malformed responses and ambiguous results; they do not treat every HTT
 200 or password-policy rejection as an account verdict. Historical local reports
 can include ignored suites from retired implementations and have different counts.
 
+## Temporary Oxylabs gateway trial
+
+From the application directory, run `php artisan scanner:gateway-trial` as the scanner worker user.
+The command runs in the foreground for up to six hours. For the configured HTTP proxy
+`disp.oxylabs.io`, workers can use `79.127.200.10` and `79.127.200.15` while
+the address is in DNS and accepts a TCP connection on port 8030. The assigned proxy port,
+lease, cooldowns and retry policy are preserved. Stop the command to return to normal DNS.
+Workers expire the last address list within 30 seconds, the remaining DNS TTL, or the
+trial deadline, whichever comes first. If neither candidate qualifies, workers use normal
+DNS and the command checks again five seconds later within the original six-hour window.
+
+Timeout results include `metadata.gateway_timeout` and, for pooled attempts,
+`metadata.attempts[].gateway_timeout`. The record distinguishes an observed peer from
+an address selected for the trial. If cURL reports neither, the IP is unknown.
+
 ## Metadata readiness
 - Normalized scanner results are exported with stable `status`, `profile_url`, `metadata`, `evidence`, and `confidence` fields.
 - `php artisan scanner:metadata-readiness --json` reports documented June username / September email inventory capability separately from live-validated capability counts.

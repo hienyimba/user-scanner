@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Scanner;
 
 use App\DTO\ScanResult;
+use Illuminate\Support\Facades\Context;
 use Throwable;
 
 final class ProxyExecutionPolicy
@@ -110,14 +111,7 @@ final class ProxyExecutionPolicy
             if ($remaining > 0) {
                 return self::cooldownResult($errorResult, $remaining);
             }
-            try {
-                $result = $attempt($proxy);
-            } catch (Throwable $exception) {
-                $result = $errorResult(ScannerDiagnostics::exception($exception, 'validator.request', $context));
-                if ($exception instanceof NativeTransportException) {
-                    $result = self::withMetadata($result, ['transport_error' => $exception->diagnostics]);
-                }
-            }
+            $result = self::attempt($proxy, $attempt, $errorResult, $context);
 
             return self::recordModuleCooldown($proxyManager, $proxy, $result, $context);
         } catch (Throwable $exception) {
@@ -130,6 +124,23 @@ final class ProxyExecutionPolicy
         return self::withMetadata($errorResult('All requested proxies are cooling down for this module; retry after '.$seconds.'s'), [
             'module_proxy_cooldown' => true, 'retry_after_seconds' => $seconds,
         ]);
+    }
+
+    private static function attempt(string $proxy, callable $attempt, callable $errorResult, array $context): ScanResult
+    {
+        $timeout = new GatewayTimeout;
+        try {
+            $result = Context::scope(fn () => $attempt($proxy), hidden: [GatewayTimeout::class => $timeout]);
+        } catch (Throwable $exception) {
+            $result = $errorResult(ScannerDiagnostics::exception($exception, 'validator.request', $context));
+            if ($exception instanceof NativeTransportException) {
+                $result = self::withMetadata($result, ['transport_error' => $exception->diagnostics]);
+            }
+        }
+
+        return $result->status === 'Error' && $timeout->details !== null
+            ? self::withMetadata($result, ['gateway_timeout' => $timeout->details])
+            : $result;
     }
 
     private static function recordModuleCooldown(ProxyManagerService $manager, string $proxy, ScanResult $result, array $context): ScanResult
@@ -208,6 +219,9 @@ final class ProxyExecutionPolicy
         if ($transportError !== []) {
             $diagnostics['transport_error'] = $transportError;
         }
+        if (isset($result->metadata['gateway_timeout'])) {
+            $diagnostics['gateway_timeout'] = $result->metadata['gateway_timeout'];
+        }
 
         return $diagnostics;
     }
@@ -284,26 +298,16 @@ final class ProxyExecutionPolicy
     private static function executeLease(ProxyManagerService $manager, array $lease, callable $attempt, callable $errorResult, array $context): ScanResult
     {
         $context['proxy_id'] = sha1(preg_replace('~^https?://~', '', preg_replace('~//[^/@]+@~', '//', $lease['raw'])));
-        $result = null;
-        $attempted = false;
         try {
             try {
                 $remaining = $manager->moduleCooldownRemaining($lease['raw'], $context);
-                if ($remaining > 0) {
-                    $result = self::cooldownResult($errorResult, $remaining);
-                } else {
-                    $attempted = true;
-                    $result = $attempt($lease['proxy']);
-                }
             } catch (Throwable $exception) {
-                $result = $errorResult(ScannerDiagnostics::exception($exception, 'validator.request', $context));
-                if ($exception instanceof NativeTransportException) {
-                    $result = self::withMetadata($result, ['transport_error' => $exception->diagnostics]);
-                }
+                return $errorResult(ScannerDiagnostics::exception($exception, 'validator.request', $context));
             }
-            if (! $attempted) {
-                return $result;
+            if ($remaining > 0) {
+                return self::cooldownResult($errorResult, $remaining);
             }
+            $result = self::attempt($lease['proxy'], $attempt, $errorResult, $context);
             $result = self::recordModuleCooldown($manager, $lease['raw'], $result, $context);
             // Health is best effort. It must not discard a valid result or stop
             // cleanup, even when the cache is unavailable after the HTTP call.

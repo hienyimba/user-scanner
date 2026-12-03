@@ -108,6 +108,25 @@ PHP,
     ],
 ];
 $writes = [];
+$patches['Ffi/CurlImpersonate.php']['replacements'] += [
+    'public const SCANNER_DIAGNOSTICS_VERSION = 1;' => 'public const SCANNER_DIAGNOSTICS_VERSION = 2;',
+    "        return ['curl_code' => \$code, 'os_errno' => \$long(self::CURLINFO_OS_ERRNO)," => <<<'PHP'
+        $stats = [];
+        if ($code === 28 && $route === 'proxy') {
+            $peer = $this->ffi->new('char*');
+            $ok = $this->ffi->curl_easy_getinfo($h, 1048608, FFI::addr($peer)); // CURLINFO_PRIMARY_IP
+            $stats = [
+                'primary_ip' => $ok === self::CURLE_OK && ! FFI::isNull($peer) ? FFI::string($peer) : null,
+                'namelookup_time' => $time(self::CURLINFO_NAMELOOKUP_TIME) / 1000,
+                'connect_time' => $connectTime / 1000,
+                'pretransfer_time' => $time(3145734) / 1000, // CURLINFO_PRETRANSFER_TIME
+                'starttransfer_time' => $time(3145745) / 1000, // CURLINFO_STARTTRANSFER_TIME
+            ];
+        }
+
+        return ['timeout_stats' => $stats, 'curl_code' => $code, 'os_errno' => $long(self::CURLINFO_OS_ERRNO),
+PHP,
+];
 foreach ($patches as $relative => $patch) {
     $path = $root.$relative;
     if (! is_file($path)) {
@@ -115,7 +134,9 @@ foreach ($patches as $relative => $patch) {
     }
     $source = file_get_contents($path);
     $replacements = $patch['replacements'];
-    $canonical = str_replace(array_values($replacements), array_keys($replacements), $source);
+    // Later edits extend the original patch. Undo them first to accept v1, v2, or pristine 2.0.0.
+    $undo = array_reverse($replacements, true);
+    $canonical = str_replace(array_values($undo), array_keys($undo), $source);
     if (hash('sha256', $canonical) !== $patch['sha256']) {
         throw new RuntimeException('PHP-Impersonate '.$relative.' differs from audited 2.0.0 source; refusing diagnostics patch');
     }
