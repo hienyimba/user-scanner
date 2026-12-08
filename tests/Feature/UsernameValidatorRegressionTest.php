@@ -3984,10 +3984,14 @@ final class UsernameValidatorRegressionTest extends TestCase
     public function test_unsupported_username_formats_are_skipped_before_a_request(): void
     {
         Http::fake();
-        foreach (['substack', 'gumroad', 'facebook', 'bluesky', 'snapchat'] as $key) {
+        foreach (['substack', 'gumroad', 'facebook', 'bluesky', 'snapchat', 'itch_io'] as $key) {
             $result = app(ScannerEngineService::class)->runPlannedValidator('username', $key, 'test name', ['enrich_metadata' => false]);
             $this->assertSame('Skipped', $result->status, $key);
             $this->assertNull($result->profileUrl);
+        }
+        foreach (['hackernews' => 'a.b', 'monkeytype' => str_repeat('a', 17)] as $key => $input) {
+            $result = app(ScannerEngineService::class)->runPlannedValidator('username', $key, $input, ['enrich_metadata' => false]);
+            $this->assertSame('Skipped', $result->status, $key);
         }
         Http::assertNothingSent();
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Scanner\Validators\Generated\User;
 
+use App\DTO\ScanResult;
 use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
 use Illuminate\Http\Client\Response;
 
@@ -34,6 +35,16 @@ final class HackernewsValidator extends BaseGeneratedValidator
         return 'https://news.ycombinator.com/user?id={user}';
     }
 
+    public function check(string $target, array $options = []): ScanResult
+    {
+        if (preg_match('~[.#$\[\]/\x00-\x1f\x7f]~', $target)) {
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(),
+                'Skipped', 'Username contains a character unsupported by the Hacker News API', mode: $this->mode(), key: $this->key());
+        }
+
+        return parent::check($target, $options);
+    }
+
     protected function requestUrl(string $target): string
     {
         // Official Hacker News API (https://github.com/HackerNews/API). The
@@ -62,7 +73,7 @@ final class HackernewsValidator extends BaseGeneratedValidator
         }
 
         $data = $response->json();
-        if (is_array($data) && !empty($data['id'])) {
+        if (is_array($data) && ($data['id'] ?? null) === $target) {
             return ['Taken', ''];
         }
 

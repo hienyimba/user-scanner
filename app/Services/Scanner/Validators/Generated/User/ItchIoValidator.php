@@ -65,15 +65,15 @@ final class ItchIoValidator extends BaseGeneratedValidator
     public function check(string $target, array $options = []): ScanResult
     {
         if (strlen($target) < 2 || strlen($target) > 25) {
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Length must be 2-25 characters.', mode: $this->mode(), key: $this->key());
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Length must be 2-25 characters.', mode: $this->mode(), key: $this->key());
         }
 
         if (!preg_match('/^[a-z0-9_-]+$/', $target)) {
             if (preg_match('/[A-Z]/', $target)) {
-                return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Use lowercase letters only.', mode: $this->mode(), key: $this->key());
+                return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Use lowercase letters only.', mode: $this->mode(), key: $this->key());
             }
 
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Only use lowercase letters, numbers, underscores, and hyphens.', mode: $this->mode(), key: $this->key());
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Only use lowercase letters, numbers, underscores, and hyphens.', mode: $this->mode(), key: $this->key());
         }
 
         return parent::check($target, $options);

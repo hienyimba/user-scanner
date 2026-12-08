@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Scanner\Validators\Generated\User;
 
+use App\DTO\ScanResult;
 use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
 use Illuminate\Http\Client\Response;
 
@@ -32,6 +33,16 @@ final class MonkeytypeValidator extends BaseGeneratedValidator
     public function siteUrl(): string
     {
         return 'https://monkeytype.com';
+    }
+
+    public function check(string $target, array $options = []): ScanResult
+    {
+        if (mb_strlen($target) > 16 || str_starts_with($target, '.')) {
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(),
+                'Skipped', 'Monkeytype usernames allow up to 16 characters and cannot start with a dot', mode: $this->mode(), key: $this->key());
+        }
+
+        return parent::check($target, $options);
     }
 
     protected function requestUrl(string $target): string
