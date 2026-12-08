@@ -1090,6 +1090,7 @@ final class UsernameValidatorRegressionTest extends TestCase
                 <html>
                 <head>
                     <title>Kaif Codec on Snapchat</title>
+                    <link rel="canonical" href="https://www.snapchat.com/@kaifcodec" />
                     <meta property="og:title" content="Kaif Codec on Snapchat" />
                 </head>
                 <body>
@@ -3948,11 +3949,6 @@ final class UsernameValidatorRegressionTest extends TestCase
     public function test_bluesky_profile_is_taken_and_preserves_primary_metadata(): void
     {
         Http::fake([
-            'https://bsky.social/xrpc/com.atproto.temp.checkHandleAvailability*' => Http::response([
-                'result' => [
-                    '$type' => 'com.atproto.temp.checkHandleAvailability#resultUnavailable',
-                ],
-            ], 200, ['Content-Type' => 'application/json']),
             'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile*' => Http::response([
                 'handle' => 'kaifcodec.bsky.social',
                 'displayName' => 'Kaif Codec',
@@ -3983,6 +3979,74 @@ final class UsernameValidatorRegressionTest extends TestCase
         $this->assertSame('https://cdn.bsky.app/avatar.png', $result->metadata['avatar_url']);
         $this->assertContains('api_json', $result->metadata['sources']);
         $this->assertSame(4, $result->metadata['observed_metadata_level']);
+    }
+
+    public function test_unsupported_username_formats_are_skipped_before_a_request(): void
+    {
+        Http::fake();
+        foreach (['substack', 'gumroad', 'facebook', 'bluesky', 'snapchat'] as $key) {
+            $result = app(ScannerEngineService::class)->runPlannedValidator('username', $key, 'test name', ['enrich_metadata' => false]);
+            $this->assertSame('Skipped', $result->status, $key);
+            $this->assertNull($result->profileUrl);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_bluesky_custom_handle_requires_a_matching_public_profile(): void
+    {
+        $url = 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=example.org';
+        Http::fake([$url => Http::sequence()
+            ->push(['handle' => 'example.org'])
+            ->push(['handle' => 'another.org'])
+            ->push(['error' => 'InvalidRequest', 'message' => 'Profile not found'], 400)
+            ->push(['error' => 'InvalidRequest', 'message' => 'Invalid actor'], 400)
+            ->push([], 503)]);
+        foreach (['Found', 'Error', 'Not Found', 'Error', 'Error'] as $status) {
+            $result = app(ScannerEngineService::class)->runPlannedValidator('username', 'bluesky', 'Example.org', ['enrich_metadata' => false]);
+            $this->assertSame($status, $result->status);
+            $this->assertSame($status === 'Found' ? 'https://bsky.app/profile/example.org' : null, $result->profileUrl);
+        }
+        Http::assertSentCount(5);
+    }
+
+    public function test_subdomain_profiles_skip_invalid_labels_before_sending_http(): void
+    {
+        Http::fake();
+        foreach (['wix', 'weebly', 'gitbook', 'carrd', 'threadless', 'blogger'] as $key) {
+            foreach (['two.labels', 'bad_name', '-leading', 'trailing-', str_repeat('a', 64)] as $target) {
+                $result = app(ScannerEngineService::class)->runPlannedValidator('username', $key, $target, ['enrich_metadata' => false]);
+                $this->assertSame('Skipped', $result->status, $key);
+            }
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_snapchat_distinguishes_a_profile_from_an_intermediary_error(): void
+    {
+        Http::fake(['https://www.snapchat.com/@example' => Http::sequence()
+            ->push('<title>Snapchat</title><link rel="canonical" href="https://www.snapchat.com/@someoneelse">')
+            ->push('<title>Snapchat</title>', 404)
+            ->push('<title>Gateway Error</title>', 404)
+            ->push('', 400)]);
+        foreach (['Error', 'Not Found', 'Error', 'Error'] as $status) {
+            $result = app(ScannerEngineService::class)->runPlannedValidator('username', 'snapchat', 'example', ['enrich_metadata' => false]);
+            $this->assertSame($status, $result->status);
+        }
+    }
+
+    public function test_public_forge_accounts_use_the_profile_api_and_validate_the_login(): void
+    {
+        foreach (['hub_datalad_org' => 'hub.datalad.org', 'git_xeondev_com' => 'git.xeondev.com'] as $key => $host) {
+            Http::fake(["https://$host/api/v1/users/example" => Http::sequence()
+                ->push(['login' => 'Example'])
+                ->push(['login' => 'wrong'])
+                ->push(['message' => 'user redirect does not exist [name: example]'], 404)
+                ->push('<title>Not found</title>', 404)]);
+            foreach (['Found', 'Error', 'Not Found', 'Error'] as $status) {
+                $result = app(ScannerEngineService::class)->runPlannedValidator('username', $key, 'example', ['enrich_metadata' => false]);
+                $this->assertSame($status, $result->status, $key);
+            }
+        }
     }
 
     public function test_devto_api_profile_is_taken_and_preserves_primary_metadata(): void

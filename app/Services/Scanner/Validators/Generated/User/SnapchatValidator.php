@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Scanner\Validators\Generated\User;
 
+use App\DTO\ScanResult;
 use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
 use Illuminate\Http\Client\Response;
 
@@ -61,60 +62,39 @@ final class SnapchatValidator extends BaseGeneratedValidator
         ];
     }
 
-    /** @return array{0:string,1:string} */
+    public function check(string $target, array $options = []): ScanResult
+    {
+        if (!preg_match('/\A[a-z][a-z0-9._-]{1,13}[a-z0-9]\z/i', $target)) {
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(),
+                'Skipped', 'Unsupported Snapchat username format', mode: $this->mode(), key: $this->key());
+        }
+
+        return parent::check($target, $options);
+    }
+
     protected function parseConnectorResponse(Response $response, string $target): array
     {
-        $status = $response->status();
-        $body = strtolower($response->body());
-
-        if ($blocked = $this->detectBlockedOrChallenged($response)) {
-            return $blocked;
-        }
-
-        $availableStatuses = [404];
-        $takenStatuses = [200];
-        $availableIndicators = [];
-        $takenIndicators = [];
-
-        if ($this->mode() === 'username') {
-            if (in_array($status, $availableStatuses, true)) {
-                return ['Available', ''];
-            }
-            if (in_array($status, $takenStatuses, true)) {
-                return ['Taken', ''];
-            }
-            foreach ($takenIndicators as $needle) {
-                if ($needle !== '' && str_contains($body, $needle)) {
-                    return ['Taken', ''];
-                }
-            }
-            foreach ($availableIndicators as $needle) {
-                if ($needle !== '' && str_contains($body, $needle)) {
+        if (in_array($response->status(), [200, 404], true) && trim($response->body()) !== '') {
+            $document = new \DOMDocument;
+            if (@$document->loadHTML($response->body(), LIBXML_NONET)) {
+                $xpath = new \DOMXPath($document);
+                if ($response->status() === 404 && trim($xpath->evaluate('string(//title)')) === 'Snapchat') {
                     return ['Available', ''];
                 }
-            }
-
-            return ['Error', $this->key() . ': indeterminate username response (HTTP ' . $status . ')'];
-        }
-
-        if (in_array($status, $takenStatuses, true)) {
-            return ['Registered', ''];
-        }
-        if (in_array($status, $availableStatuses, true)) {
-            return ['Not Registered', ''];
-        }
-        foreach ($takenIndicators as $needle) {
-            if ($needle !== '' && str_contains($body, $needle)) {
-                return ['Registered', ''];
-            }
-        }
-        foreach ($availableIndicators as $needle) {
-            if ($needle !== '' && str_contains($body, $needle)) {
-                return ['Not Registered', ''];
+                if ($response->status() === 200) {
+                    $profile = $xpath->evaluate('string(//link[@rel="canonical"]/@href)');
+                    if (strcasecmp($profile, $this->requestUrl($target)) === 0) {
+                        return ['Taken', ''];
+                    }
+                    $username = data_get($this->extractNextData($response->body()), 'props.pageProps.userProfile.userInfo.username');
+                    if (is_string($username) && strcasecmp($username, $target) === 0) {
+                        return ['Taken', ''];
+                    }
+                }
             }
         }
 
-        return ['Error', $this->key() . ': indeterminate email response (HTTP ' . $status . ')'];
+        return ['Error', 'Snapchat profile lookup was inconclusive (HTTP '.$response->status().')'];
     }
 
     /**

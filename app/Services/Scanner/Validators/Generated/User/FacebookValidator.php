@@ -57,19 +57,19 @@ final class FacebookValidator extends BaseGeneratedValidator
     public function check(string $target, array $options = []): ScanResult
     {
         if (strlen($target) < 1 || strlen($target) > 50) {
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Length must be 1-50 characters', mode: $this->mode(), key: $this->key());
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Length must be 1-50 characters', mode: $this->mode(), key: $this->key());
         }
 
         if (!preg_match('/^[a-zA-Z0-9.]+$/', $target)) {
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Only letters, numbers and periods allowed', mode: $this->mode(), key: $this->key());
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Only letters, numbers and periods allowed', mode: $this->mode(), key: $this->key());
         }
 
         if (ctype_digit($target)) {
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Username cannot be numbers only', mode: $this->mode(), key: $this->key());
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Username cannot be numbers only', mode: $this->mode(), key: $this->key());
         }
 
         if (str_starts_with($target, '.') || str_ends_with($target, '.')) {
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Username cannot start or end with a period', mode: $this->mode(), key: $this->key());
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Username cannot start or end with a period', mode: $this->mode(), key: $this->key());
         }
 
         return parent::check($target, $options);

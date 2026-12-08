@@ -206,6 +206,12 @@ abstract class BaseGeneratedValidator implements ValidatorContract
         $startedAt = microtime(true);
         $this->lastRequestDiagnostics = [];
 
+        if ($this->mode() === 'username' && preg_match('~^https?://\{(?:user|target|username)\}\.~i', $this->siteUrl())
+            && !preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i', $target)) {
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(),
+                'Skipped', 'This profile requires a username that is a single DNS label', mode: $this->mode(), key: $this->key());
+        }
+
         try {
             $response = $this->makeRequest($target, $options);
             $challenge = $this->detectBlockedOrChallenged($response);

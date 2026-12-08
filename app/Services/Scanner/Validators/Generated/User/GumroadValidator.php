@@ -19,8 +19,8 @@ final class GumroadValidator extends BaseGeneratedValidator
 
     public function check(string $target, array $options = []): ScanResult
     {
-        if (!preg_match('/^[a-z0-9]{3,20}$/', $target)) {
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Username must be between 3 and 20 lowercase alphanumeric characters', mode: $this->mode(), key: $this->key());
+        if (!preg_match('/^[a-z0-9]{3,20}$/iD', $target)) {
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Username must be between 3 and 20 alphanumeric characters', mode: $this->mode(), key: $this->key());
         }
         return parent::check($target, $options);
     }

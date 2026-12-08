@@ -28,11 +28,10 @@ final class SubstackValidator extends BaseGeneratedValidator
     public function check(string $target, array $options = []): ScanResult
     {
         if (strlen($target) < 4 || strlen($target) > 32) {
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', 'Length must be 4-32 characters', mode: $this->mode(), key: $this->key());
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Length must be 4-32 characters', mode: $this->mode(), key: $this->key());
         }
-        if (!preg_match('/^[a-z0-9]+$/', $target)) {
-            $reason = preg_match('/[A-Z]/', $target) ? 'Use lowercase letters only' : 'Usernames can only contain lowercase letters and numbers';
-            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Error', $reason, mode: $this->mode(), key: $this->key());
+        if (!preg_match('/^[a-z0-9]+$/iD', $target)) {
+            return new ScanResult($target, $this->category(), $this->siteName(), $this->siteUrl(), 'Skipped', 'Only alphanumeric publication names are supported', mode: $this->mode(), key: $this->key());
         }
         return parent::check($target, $options);
     }
