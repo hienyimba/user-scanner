@@ -4012,7 +4012,7 @@ final class UsernameValidatorRegressionTest extends TestCase
     public function test_subdomain_profiles_skip_invalid_labels_before_sending_http(): void
     {
         Http::fake();
-        foreach (['wix', 'weebly', 'gitbook', 'carrd', 'threadless', 'blogger'] as $key) {
+        foreach (['wix', 'weebly', 'gitbook', 'carrd', 'threadless_shop', 'blogger'] as $key) {
             foreach (['two.labels', 'bad_name', '-leading', 'trailing-', str_repeat('a', 64)] as $target) {
                 $result = app(ScannerEngineService::class)->runPlannedValidator('username', $key, $target, ['enrich_metadata' => false]);
                 $this->assertSame('Skipped', $result->status, $key);
