@@ -86,7 +86,8 @@ final class GravatarEmailValidator extends BaseGeneratedValidator
                 );
             }
 
-            $entry = data_get($response->json(), 'entry.0');
+            $payload = $response->json();
+            $entry = data_get($payload, 'entry.0');
             if (!is_array($entry)) {
                 return new ScanResult(
                     $target,
@@ -112,7 +113,12 @@ final class GravatarEmailValidator extends BaseGeneratedValidator
                 'source' => 'gravatar',
                 'sources' => ['api_json', 'gravatar_profile'],
                 'profile_url' => $profileUrl,
+                'gravatar_response' => $payload,
             ];
+
+            if (is_array($entry['photos'] ?? null)) {
+                $metadata['photos'] = $entry['photos'];
+            }
 
             if ($username !== null) {
                 $metadata['username'] = $username;
@@ -186,6 +192,17 @@ final class GravatarEmailValidator extends BaseGeneratedValidator
                 $this->siteUrl(),
                 'Registered',
                 '',
+                extra: $this->metadataSummary([
+                    'Name' => $displayName,
+                    'Username' => $username,
+                    'Bio' => $bio,
+                    'Location' => $location,
+                    'Email' => $metadata['emails'] ?? [],
+                    'Profile' => $profileUrl,
+                    'Avatar' => $avatarUrl,
+                    'Photos' => array_column($metadata['photos'] ?? [], 'value'),
+                    'Links' => $links,
+                ]),
                 mode: $this->mode(),
                 key: $this->key(),
                 profileUrl: $profileUrl,

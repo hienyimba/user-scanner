@@ -21,3 +21,4 @@ node_modules/
 /tools/php-ffi/tests
 *.cache
 /OLD
+/tests

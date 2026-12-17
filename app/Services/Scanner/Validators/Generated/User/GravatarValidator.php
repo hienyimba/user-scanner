@@ -78,7 +78,8 @@ final class GravatarValidator extends BaseGeneratedValidator
             return [];
         }
 
-        $entry = data_get($response->json(), 'entry.0');
+        $payload = $response->json();
+        $entry = data_get($payload, 'entry.0');
         if (!is_array($entry)) {
             return [];
         }
@@ -86,7 +87,12 @@ final class GravatarValidator extends BaseGeneratedValidator
         $metadata = [
             'username' => trim((string) ($entry['preferredUsername'] ?? '')) ?: $target,
             'sources' => ['api_json'],
+            'gravatar_response' => $payload,
         ];
+
+        if (is_array($entry['photos'] ?? null)) {
+            $metadata['photos'] = $entry['photos'];
+        }
 
         $gravatarId = trim((string) ($entry['hash'] ?? ''));
         if ($gravatarId !== '') {
@@ -164,24 +170,21 @@ final class GravatarValidator extends BaseGeneratedValidator
         }
 
         $metadata = $this->buildStructuredMetadata($response, $target, $status);
-        $summary = [];
-
-        if (isset($metadata['gravatar_id'])) {
-            $summary['Gravatar ID'] = (string) $metadata['gravatar_id'];
-        }
-        if (is_string($metadata['display_name'] ?? null) && $metadata['display_name'] !== '') {
-            $summary['Name'] = $metadata['display_name'];
-        }
-        if (is_string($metadata['bio'] ?? null) && $metadata['bio'] !== '') {
-            $summary['Bio'] = $metadata['bio'];
-        }
-        if (is_string($metadata['location'] ?? null) && $metadata['location'] !== '') {
-            $summary['Location'] = $metadata['location'];
-        }
-        if (is_string($metadata['public_email'] ?? null) && $metadata['public_email'] !== '') {
-            $summary['Email'] = $metadata['public_email'];
+        if ($metadata === []) {
+            return '';
         }
 
-        return $this->metadataSummary($summary);
+        return $this->metadataSummary([
+            'Gravatar ID' => $metadata['gravatar_id'] ?? null,
+            'Name' => $metadata['display_name'] ?? null,
+            'Username' => $metadata['username'] ?? null,
+            'Bio' => $metadata['bio'] ?? null,
+            'Location' => $metadata['location'] ?? null,
+            'Email' => $metadata['emails'] ?? [],
+            'Profile' => $this->publicProfileUrl($target),
+            'Avatar' => $metadata['avatar_url'] ?? null,
+            'Photos' => array_column($metadata['photos'] ?? [], 'value'),
+            'Links' => $metadata['external_links'] ?? [],
+        ]);
     }
 }
