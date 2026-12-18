@@ -243,6 +243,10 @@ final class ScannerEngineService
             ), $validator, $options);
         }
 
+        if ($skip = UsernameFormat::rejection($validator, $target)) {
+            return $this->metadataEnrichment->enrich($skip, $validator, $options);
+        }
+
         if (array_key_exists('proxy', $options)) {
             $proxy = is_string($options['proxy']) && $options['proxy'] !== ''
                 ? $this->proxyManager->resolve($options['proxy'])

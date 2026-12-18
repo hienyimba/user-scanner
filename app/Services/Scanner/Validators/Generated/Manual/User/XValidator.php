@@ -6,6 +6,7 @@ namespace App\Services\Scanner\Validators\Generated\Manual\User;
 
 use App\Contracts\ValidatorContract;
 use App\DTO\ScanResult;
+use App\Services\Scanner\UsernameFormat;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
@@ -38,6 +39,10 @@ final class XValidator implements ValidatorContract
 
     public function check(string $target, array $options = []): ScanResult
     {
+        if ($skip = UsernameFormat::rejection($this, $target)) {
+            return $skip;
+        }
+
         $showUrl = 'https://x.com/' . $target;
 
         try {

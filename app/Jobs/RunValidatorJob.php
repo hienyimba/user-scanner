@@ -11,6 +11,7 @@ use App\Services\Scanner\ProxyManagerService;
 use App\Services\Scanner\ScanJobScheduler;
 use App\Services\Scanner\ScannerDiagnostics;
 use App\Services\Scanner\ScannerEngineService;
+use App\Services\Scanner\UsernameFormat;
 use App\Support\ScanRunStore;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -112,7 +113,8 @@ final class RunValidatorJob implements ShouldQueue
 
     private function runWithProxyPolicy(ScannerEngineService $engine, ProxyManagerService $proxyManager): ScanResult
     {
-        if (empty($this->options['use_proxy']) || empty($this->options['proxy_list'])) {
+        if (empty($this->options['use_proxy']) || empty($this->options['proxy_list'])
+            || UsernameFormat::unsupported($this->mode, $this->validatorKey, $this->target)) {
             return $this->attemptValidator($engine, null);
         }
 

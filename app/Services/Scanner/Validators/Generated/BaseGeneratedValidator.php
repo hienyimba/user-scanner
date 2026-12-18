@@ -7,6 +7,7 @@ namespace App\Services\Scanner\Validators\Generated;
 use App\Contracts\ValidatorContract;
 use App\DTO\ScanResult;
 use App\Services\Scanner\ProfileMetadataExtractor;
+use App\Services\Scanner\UsernameFormat;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
@@ -205,6 +206,10 @@ abstract class BaseGeneratedValidator implements ValidatorContract
     {
         $startedAt = microtime(true);
         $this->lastRequestDiagnostics = [];
+
+        if ($skip = UsernameFormat::rejection($this, $target)) {
+            return $skip;
+        }
 
         if ($this->mode() === 'username' && preg_match('~^https?://\{(?:user|target|username)\}\.~i', $this->siteUrl())
             && !preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i', $target)) {

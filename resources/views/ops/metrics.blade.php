@@ -111,7 +111,8 @@
         <div class="rounded-3xl bg-white/90 p-5 shadow">
             <p class="text-xs uppercase tracking-[0.2em] text-slate-500">Validator Error Rate</p>
             <p class="mt-2 text-4xl font-semibold text-amber-600">{{ $validatorErrors['overall_rate'] !== null ? number_format($validatorErrors['overall_rate'], 1) . '%' : 'n/a' }}</p>
-            <p class="mt-2 text-sm text-slate-600">{{ number_format($validatorErrors['total_errors']) }} errors out of {{ number_format($validatorErrors['total_results']) }} stored results</p>
+            <p class="mt-2 text-sm text-slate-600">{{ number_format($validatorErrors['total_errors']) }} errors in {{ number_format($validatorErrors['total_results']) }} checks</p>
+            <p class="text-sm text-slate-600">{{ number_format($validatorErrors['total_deferred']) }} deferred by proxy cooldowns</p>
         </div>
         <div class="rounded-3xl bg-white/90 p-5 shadow">
             <p class="text-xs uppercase tracking-[0.2em] text-slate-500">Storage Footprint</p>
@@ -175,7 +176,7 @@
     <section class="rounded-3xl bg-white/85 backdrop-blur border border-white/70 shadow-xl p-6 space-y-4">
         <div>
             <h2 class="text-2xl font-display">Validator Error Rate %</h2>
-            <p class="text-sm text-slate-600 mt-1">Overall validator error percentage per {{ $dashboard['bucket'] }} bucket, calculated as Error results divided by all stored validator results.</p>
+            <p class="text-sm text-slate-600 mt-1">Error rate per {{ $dashboard['bucket'] }}. Skips and checks deferred by proxy cooldowns are excluded. Rate-limit responses count as errors.</p>
         </div>
         <div class="ops-chart-box">
             <canvas id="validator-error-rate-chart"></canvas>
@@ -186,7 +187,7 @@
         <div class="rounded-3xl bg-white/85 backdrop-blur border border-white/70 shadow-xl p-6 space-y-4">
             <div>
                 <h2 class="text-2xl font-display">Validator Error Rate By Module</h2>
-                <p class="text-sm text-slate-600 mt-1">Top modules by stored error rate in the current window.</p>
+                <p class="text-sm text-slate-600 mt-1">Modules with the highest error rates in the current window.</p>
             </div>
             <div class="ops-chart-box--tall">
                 <canvas id="validator-errors-chart"></canvas>
@@ -204,7 +205,8 @@
                         <th class="text-left px-4 py-3">Mode</th>
                         <th class="text-left px-4 py-3">Module</th>
                         <th class="text-left px-4 py-3">Errors</th>
-                        <th class="text-left px-4 py-3">Total</th>
+                        <th class="text-left px-4 py-3">Checks</th>
+                        <th class="text-left px-4 py-3">Deferred</th>
                         <th class="text-left px-4 py-3">Rate</th>
                         <th class="text-left px-4 py-3">Skip Controls</th>
                     </tr>
@@ -224,7 +226,8 @@
                             </td>
                             <td class="px-4 py-3 text-amber-700">{{ number_format($module['errors']) }}</td>
                             <td class="px-4 py-3 text-slate-600">{{ number_format($module['total']) }}</td>
-                            <td class="px-4 py-3 font-semibold text-slate-900">{{ number_format($module['rate'], 1) }}%</td>
+                            <td class="px-4 py-3 text-slate-600">{{ number_format($module['deferred']) }}</td>
+                            <td class="px-4 py-3 font-semibold text-slate-900">{{ $module['rate'] !== null ? number_format($module['rate'], 1) . '%' : 'n/a' }}</td>
                             <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
                                     <form method="POST" action="{{ route('ops.module-skips.update') }}">
@@ -260,7 +263,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-4 py-6 text-center text-slate-500">No validator result rows yet for this window.</td>
+                            <td colspan="7" class="px-4 py-6 text-center text-slate-500">No validator checks in this window.</td>
                         </tr>
                     @endforelse
                     </tbody>

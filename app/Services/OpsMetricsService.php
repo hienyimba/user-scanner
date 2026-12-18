@@ -332,14 +332,20 @@ final class OpsMetricsService
             $series[$key] = ['total' => 0, 'errors' => 0];
         }
 
-        $moduleRows = DB::table('scan_run_results')
+        // Only the local refusal carries this flag. A real 429 can set cooldown_until.
+        $cooldown = DB::connection()->getQueryGrammar()->wrap('metadata->module_proxy_cooldown');
+        $results = DB::table('scan_run_results')
             ->where('created_at', '>=', $range['start'])
             ->whereNotNull('key')
             ->where('key', '!=', '')
-            ->select(['mode', 'key'])
-            ->selectRaw('MAX(site_name) AS label')
+            ->where('status', '!=', 'Skipped')
             ->selectRaw('COUNT(*) AS total')
             ->selectRaw("SUM(CASE WHEN status = 'Error' THEN 1 ELSE 0 END) AS errors")
+            ->selectRaw("SUM(CASE WHEN status = 'Error' AND CAST($cooldown AS CHAR(5)) IN ('true', '1') THEN 1 ELSE 0 END) AS deferred");
+
+        $moduleRows = (clone $results)
+            ->addSelect(['mode', 'key'])
+            ->selectRaw('MAX(site_name) AS label')
             ->groupBy('mode', 'key')
             ->get();
 
@@ -359,30 +365,26 @@ final class OpsMetricsService
                     'label' => trim((string) ($row->label ?? '')) ?: $key,
                     'total' => 0,
                     'errors' => 0,
-                    'rate' => 0.0,
+                    'deferred' => 0,
                 ];
             }
 
-            $modules[$groupKey]['total'] += (int) ($row->total ?? 0);
-            $modules[$groupKey]['errors'] += (int) ($row->errors ?? 0);
+            $modules[$groupKey]['total'] += $row->total - $row->deferred;
+            $modules[$groupKey]['errors'] += $row->errors - $row->deferred;
+            $modules[$groupKey]['deferred'] += (int) $row->deferred;
         }
 
         $bucketExpression = $this->bucketExpression('created_at', $range['bucket']);
-        $bucketRows = DB::table('scan_run_results')
-            ->where('created_at', '>=', $range['start'])
-            ->whereNotNull('key')
-            ->where('key', '!=', '')
+        $bucketRows = $results
             ->selectRaw($bucketExpression.' AS bucket_key')
-            ->selectRaw('COUNT(*) AS total')
-            ->selectRaw("SUM(CASE WHEN status = 'Error' THEN 1 ELSE 0 END) AS errors")
             ->groupByRaw($bucketExpression)
             ->get();
 
         foreach ($bucketRows as $row) {
             $bucketKey = (string) ($row->bucket_key ?? '');
             if (isset($series[$bucketKey])) {
-                $series[$bucketKey]['total'] = (int) ($row->total ?? 0);
-                $series[$bucketKey]['errors'] = (int) ($row->errors ?? 0);
+                $series[$bucketKey]['total'] = $row->total - $row->deferred;
+                $series[$bucketKey]['errors'] = $row->errors - $row->deferred;
             }
         }
 
@@ -403,7 +405,7 @@ final class OpsMetricsService
         foreach ($modules as $groupKey => $module) {
             $modules[$groupKey]['rate'] = $module['total'] > 0
                 ? round(($module['errors'] / $module['total']) * 100, 1)
-                : 0.0;
+                : null;
 
             $skip = $module['mode'] !== 'unknown'
                 ? ($activeSkipsByMode[$module['mode']][$module['key']] ?? null)
@@ -426,10 +428,11 @@ final class OpsMetricsService
             'overall_rate' => $totalResults > 0 ? round(($totalErrors / $totalResults) * 100, 1) : null,
             'total_results' => $totalResults,
             'total_errors' => $totalErrors,
+            'total_deferred' => array_sum(array_column($modules, 'deferred')),
             'modules' => array_slice($modules, 0, 15),
             'chart' => [
                 'labels' => array_map(static fn (array $module): string => $module['label'], $topModules),
-                'rates' => array_map(static fn (array $module): float => $module['rate'], $topModules),
+                'rates' => array_map(static fn (array $module): ?float => $module['rate'], $topModules),
                 'errors' => array_map(static fn (array $module): int => $module['errors'], $topModules),
             ],
             'percentage_chart' => [

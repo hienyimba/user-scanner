@@ -142,7 +142,7 @@ final class DeclarativeUsernameValidator extends BaseGeneratedValidator
         $json = $this->decodeJson($response);
 
         return match ((string) ($this->definition['family'] ?? '')) {
-            'discourse' => $this->parseDiscourse($response, $json),
+            'discourse' => $this->parseDiscourse($response, $json, $target),
             'gitea' => $this->parseGitea($response, $json, $target),
             'lemmy' => $this->parseLemmy($response, $json, $target),
             'generic_profile' => $this->parseGenericProfile($response, $target),
@@ -345,8 +345,11 @@ final class DeclarativeUsernameValidator extends BaseGeneratedValidator
         if ($response->status() !== 200) {
             return ['Error', 'Unexpected response status: '.$response->status()];
         }
+        if (($json['valid'] ?? null) === false) {
+            return ['Skipped', 'Medal rejected the username'];
+        }
         if (($json['valid'] ?? null) !== true) {
-            return ['Error', 'Medal rejected the username'];
+            return ['Error', 'Unexpected Medal username response'];
         }
 
         return match ($json['exists'] ?? null) {
@@ -609,7 +612,7 @@ final class DeclarativeUsernameValidator extends BaseGeneratedValidator
     }
 
     /** @param array<string, mixed>|null $json @return array{0:string,1:string} */
-    private function parseDiscourse(Response $response, ?array $json): array
+    private function parseDiscourse(Response $response, ?array $json, string $target): array
     {
         if ($response->status() === 404) {
             $errors = is_array($json['errors'] ?? null) ? $json['errors'] : [];
@@ -624,9 +627,9 @@ final class DeclarativeUsernameValidator extends BaseGeneratedValidator
         }
 
         if ($response->status() === 200) {
-            $user = is_array($json['user'] ?? null) ? $json['user'] : null;
+            $username = $json['user']['username'] ?? null;
 
-            return $user !== null && is_scalar($user['username'] ?? null) && (string) $user['username'] !== ''
+            return is_string($username) && $username !== '' && strcasecmp($username, $target) === 0
                 ? ['Taken', '']
                 : ['Error', 'Discourse 200 response missing valid user payload'];
         }
