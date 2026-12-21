@@ -139,6 +139,9 @@ final class DeclarativeUsernameValidator extends BaseGeneratedValidator
         if ($this->key() === 'xhamster') {
             return $this->parseXhamster($response, $target);
         }
+        if (in_array($this->key(), ['bnebrak_com', 'dubstepforum_com'], true)) {
+            return $this->parseRecoveredForum($response, $target);
+        }
         $json = $this->decodeJson($response);
 
         return match ((string) ($this->definition['family'] ?? '')) {
@@ -683,6 +686,32 @@ final class DeclarativeUsernameValidator extends BaseGeneratedValidator
     }
 
     /** @return array{0:string,1:string} */
+    private function parseRecoveredForum(Response $response, string $target): array
+    {
+        if (! in_array($response->status(), [200, 404], true)) {
+            return ['Error', 'Unexpected status code: '.$response->status()];
+        }
+
+        $xpath = $this->htmlXPath($response->body());
+        $heading = trim((string) $xpath->evaluate('string(//h2[1])'));
+        if ($this->key() === 'bnebrak_com') {
+            $title = trim((string) $xpath->evaluate('string(//meta[@property="og:title"]/@content)'));
+            $found = mb_strtolower($heading) === mb_strtolower($target)
+                && mb_strtolower($title) === mb_strtolower($target);
+            $missing = $heading === 'לא נמצא';
+        } else {
+            $found = strcasecmp($heading, 'Viewing profile - '.$target) === 0
+                && $xpath->query('//dl[contains(concat(" ", normalize-space(@class), " "), " details ")]')->length > 0;
+            $missing = str_contains((string) $xpath->evaluate('string(//*[@id="message"])'), 'The requested user does not exist.');
+        }
+
+        return match (true) {
+            $response->status() === 200 && $found => ['Taken', ''],
+            $response->status() === 404 && $missing => ['Available', ''],
+            default => ['Error', 'Forum response missing verified profile or user-not-found evidence'],
+        };
+    }
+
     private function parseGenericProfile(Response $response, string $target): array
     {
         if ($response->status() === 404) {

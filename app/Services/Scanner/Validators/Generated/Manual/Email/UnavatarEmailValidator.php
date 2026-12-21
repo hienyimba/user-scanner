@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Scanner\Validators\Generated\Manual\Email;
 
 use App\DTO\ScanResult;
+use App\Services\Scanner\GatewayTimeout;
+use App\Services\Scanner\NativeTransportException;
+use App\Services\Scanner\ScannerDiagnostics;
 use App\Services\Scanner\Validators\Generated\BaseGeneratedValidator;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Http;
 
 final class UnavatarEmailValidator extends BaseGeneratedValidator
@@ -144,7 +148,20 @@ final class UnavatarEmailValidator extends BaseGeneratedValidator
             );
         } catch (\Throwable $e) {
             $message = strtolower($e->getMessage());
-            $reason = str_contains($message, 'timed out') ? 'Connection timed out' : $e->getMessage();
+            $timeout = Context::getHidden(GatewayTimeout::class);
+            $metadata = $this->requestDiagnostics($options, null, $startedAt);
+            if ($e instanceof NativeTransportException) {
+                $metadata['transport_error'] = $e->diagnostics;
+            }
+            $reason = ScannerDiagnostics::redact($e->getMessage(), [$target]);
+            if (($e instanceof NativeTransportException && $e->diagnostics['curl_code'] === 28)
+                || str_contains($message, 'timed out') || str_contains($message, 'timeout')) {
+                $reason = match ($timeout?->details['stage'] ?? null) {
+                    'before_first_byte' => 'Request timeout while waiting for the first response byte',
+                    'response_started' => 'Request timeout while receiving the response',
+                    default => 'Request timeout',
+                };
+            }
 
             return new ScanResult(
                 $target,
@@ -155,7 +172,7 @@ final class UnavatarEmailValidator extends BaseGeneratedValidator
                 $reason,
                 mode: $this->mode(),
                 key: $this->key(),
-                metadata: $this->requestDiagnostics($options, null, $startedAt),
+                metadata: $metadata,
             );
         }
     }
